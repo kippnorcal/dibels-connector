@@ -8,6 +8,7 @@ paramiko = "*"
 job-notifications = "*"
 gbq-connector = "*"
 pandas = "*"
+great-docs = "*"
 
 [dev-packages]
 
