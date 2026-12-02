@@ -32,7 +32,7 @@ Each entry also sets `CLOUD_STORAGE_BASE_PATH` (where the file is written in the
 At the root of the repo, create a `.env` file with the following variables. The remote directory and cloud storage path are set per data type in `config.py`, not here.
 
 ```dotenv
-# SFTP Server Crendentials
+# SFTP Server Credentials
 HOST=
 USER=
 PASS=
