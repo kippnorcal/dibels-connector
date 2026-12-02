@@ -59,6 +59,7 @@ REMOTE_DIR = DATA_CONFIG[DATA_TYPE]["REMOTE_DIR"]
 CLOUD_PATH = DATA_CONFIG[DATA_TYPE]["CLOUD_STORAGE_BASE_PATH"]
 FILE_PREFIX = DATA_CONFIG[DATA_TYPE]["FILE_PREFIX"]
 REQUIRED_FILENAME_PREFIX = DATA_CONFIG[DATA_TYPE]["REQUIRED_FILENAME_PREFIX"]
+JOB_NAME_EXTENSION = DATA_CONFIG[DATA_TYPE]["JOB_NAME_EXTENSION"]
 BUCKET = os.getenv("BUCKET")
 REGEX_PATTERN = r'(\d{4}-\d{4})'
 MAX_LOOKBACK_DAYS = 14
@@ -101,6 +102,9 @@ def _extract_year(file_name: str) -> str:
 
 
 def main():
+
+    if JOB_NAME_EXTENSION is not None:
+        notifications.extend_job_name(f": {JOB_NAME_EXTENSION}")
 
     logger.info(f"Running {DATA_TYPE} load")
     cloud_storage = CloudStorageClient()
