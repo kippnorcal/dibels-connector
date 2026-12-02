@@ -4,6 +4,7 @@ import datetime
 import logging
 import os
 import re
+import stat
 import sys
 import traceback
 
@@ -114,22 +115,34 @@ def main():
 
         with ssh.open_sftp() as sftp:
             # List files in the remote directory
-            for attribute in sftp.listdir_attr(REMOTE_DIR):
-                file_count += 1
-                if attribute.st_mtime > query_epoch:
-                    year = _extract_year(attribute.filename)
-                    file_name = f"{FILE_PREFIX}_{year}.csv"
-                    remote_path = f"{REMOTE_DIR}/{attribute.filename}"
-                    local_path = f"/code/data/{file_name}"
+            # Skip subfolders and anything else that isn't a regular file
+            files = [f for f in sftp.listdir_attr(REMOTE_DIR) if stat.S_ISREG(f.st_mode)]
+            file_count = len(files)
 
-                    logger.info(f"Copying {remote_path} to local dir")
-                    sftp.get(remote_path, local_path)
-                    df = pd.read_csv(local_path, sep=",", quotechar='"', doublequote=True, dtype=str, header=0)
+            recent_files = [f for f in files if f.st_mtime > query_epoch]
 
-                    blob_name = f"{CLOUD_PATH}/{year}/{file_name}"
-                    logger.info(f"Uploading to {blob_name}")
-                    cloud_storage.load_dataframe_to_cloud_as_csv(BUCKET, blob_name, df)
-                    file_download_count += 1
+            if recent_files:
+                latest = max(recent_files, key=lambda f: f.st_mtime)
+                logger.info(
+                    f"Found {len(recent_files)} file(s) modified since {query_time}; "
+                    f"using most recent: {latest.filename}"
+                )
+
+                year = _extract_year(latest.filename)
+                file_name = f"{FILE_PREFIX}_{year}.csv"
+                remote_path = f"{REMOTE_DIR}/{latest.filename}"
+                local_path = f"/code/data/{file_name}"
+
+                logger.info(f"Copying {remote_path} to local dir")
+                sftp.get(remote_path, local_path)
+                df = pd.read_csv(local_path, sep=",", quotechar='"', doublequote=True, dtype=str, header=0)
+
+                blob_name = f"{CLOUD_PATH}/{year}/{file_name}"
+                logger.info(f"Uploading to {blob_name}")
+                cloud_storage.load_dataframe_to_cloud_as_csv(BUCKET, blob_name, df)
+                file_download_count += 1
+            else:
+                logger.info(f"No files modified since {query_time}")
 
 
     logger.info(f"Evaluated {file_count} file(s) on server")
