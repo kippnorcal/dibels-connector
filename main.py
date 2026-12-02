@@ -57,6 +57,7 @@ PASSWORD = os.getenv("PASS")
 REMOTE_DIR = DATA_CONFIG[DATA_TYPE]["REMOTE_DIR"]
 CLOUD_PATH = DATA_CONFIG[DATA_TYPE]["CLOUD_STORAGE_BASE_PATH"]
 FILE_PREFIX = DATA_CONFIG[DATA_TYPE]["FILE_PREFIX"]
+REQUIRED_FILENAME_PREFIX = DATA_CONFIG[DATA_TYPE]["REQUIRED_FILENAME_PREFIX"]
 BUCKET = os.getenv("BUCKET")
 REGEX_PATTERN = r'(\d{4}-\d{4})'
 
@@ -118,6 +119,10 @@ def main():
             # Skip subfolders and anything else that isn't a regular file
             files = [f for f in sftp.listdir_attr(REMOTE_DIR) if stat.S_ISREG(f.st_mode)]
             file_count = len(files)
+
+            if REQUIRED_FILENAME_PREFIX:
+                files = [f for f in files if f.filename.startswith(REQUIRED_FILENAME_PREFIX)]
+                logger.info(f"{len(files)} file(s) start with '{REQUIRED_FILENAME_PREFIX}'")
 
             recent_files = [f for f in files if f.st_mtime > query_epoch]
 
