@@ -7,7 +7,7 @@ DATA_CONFIG = {
     },
     "Benchmark Monitoring": {
         "REMOTE_DIR": "/BM",
-        "CLOUD_STORAGE_BASE_PATH": 'amplify/mclass_dibels/benchmark_monitoring',
+        "CLOUD_STORAGE_BASE_PATH": 'amplify/mclass_dibels/benchmark_scores',
         "FILE_PREFIX": "dibels_benchmark_monitoring",
     },
 }
