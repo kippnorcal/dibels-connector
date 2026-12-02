@@ -2,7 +2,23 @@
 Automation for fetching DIBELS files from sftp server and loading to Google Cloud Storage (GCS).
 
 # Overview
-This automation will fetch the most recent file from the DIBELS sftp server and load that file to GCS. Every time the automation is run, the exiting file on GCS is overwritten with the latest file.
+This automation will fetch the most recent file from the DIBELS sftp server and load that file to GCS. Every time the automation is run, the existing file on GCS is overwritten with the latest file.
+
+On each run, the automation:
+1. Lists the remote directory for the data type and ignores anything that isn't a regular file (subfolders, links, etc.).
+2. If the data type has a `REQUIRED_FILENAME_PREFIX`, ignores files whose names don't start with it.
+3. Keeps the files modified since the query time (the last 24 hours by default, or `--since-date`).
+4. Loads only the most recent of those files. If none qualify, nothing is loaded.
+
+### Data Types
+The automation loads one of two data types, each configured in `DATA_CONFIG` in `config.py`:
+
+| Data type | Runtime flag | `REMOTE_DIR` | `REQUIRED_FILENAME_PREFIX` |
+|---|---|---|---|
+| Progress Monitoring | *(default)* | `/PM` | none |
+| Benchmark Monitoring | `--benchmark-monitoring` | `/BM` | `dibels` |
+
+Each entry also sets `CLOUD_STORAGE_BASE_PATH` (where the file is written in the bucket) and `FILE_PREFIX` (the name of the uploaded file). The prefix match is case-sensitive.
 
 ## Dependencies
 - Python
@@ -13,7 +29,7 @@ This automation will fetch the most recent file from the DIBELS sftp server and 
 ## Setup
 
 ### .env File
-At the root of the repo, create a `.env` file with the following varaibles:
+At the root of the repo, create a `.env` file with the following variables. The remote directory and cloud storage path are set per data type in `config.py`, not here.
 
 ```dotenv
 # SFTP Server Crendentials
@@ -21,15 +37,13 @@ HOST=
 USER=
 PASS=
 PORT=
-REMOTE_DIR=
-HOST_KEY=
+HOST_KEY=  # Base64-encoded RSA public key of the SFTP server
 
 
 # Google Cloud Storage
 GOOGLE_APPLICATION_CREDENTIALS= # Name of credential file
 GBQ_PROJECT=
 BUCKET=
-CLOUD_STORAGE_BASE_PATH=
 
 
 # Mailgun & email notification variables
@@ -63,14 +77,19 @@ Run the job by running the below command. By default, the automation will look f
 docker run --rm -t dibels-connector
 ```
 
-To get files since a specific date, use the `--since-date` runtime argument and add a date in `YYYY-MM-DD` format:
+To look further back, for example to recover after a failed run, use the `--since-date` runtime argument and add a date in `YYYY-MM-DD` format (read as UTC). The most recent matching file since that date is loaded.
 
 ```shell
-docker run --rm -t dibels-connector --since-date 2026-06-01
+docker run --rm -t dibels-connector --since-date YYYY-MM-DD  # within the last 14 days
 ```
 
-To get all files from the server, use the `--get-all` runtime argument:
+`--since-date` has two limits:
+- **14-day cap:** a date more than 14 days back is replaced with midnight UTC 14 days ago, and a warning is logged. The cap is set by `MAX_LOOKBACK_DAYS` in `main.py`.
+- **No future dates:** a date after today (UTC) raises a `ValueError` and the job fails.
+
+To load Benchmark Monitoring files instead of Progress Monitoring, add the `--benchmark-monitoring` flag. It can be combined with `--since-date`:
 
 ```shell
-docker run --rm -t dibels-connector --get-all
+docker run --rm -t dibels-connector --benchmark-monitoring
+docker run --rm -t dibels-connector --benchmark-monitoring --since-date YYYY-MM-DD  # within the last 14 days
 ```

@@ -15,7 +15,7 @@ docker run --rm -t dibels-connector --since-date 2026-06-01  # files modified si
 docker run --rm -t dibels-connector --benchmark-monitoring   # Benchmark Monitoring instead of Progress Monitoring
 ```
 
-The README still documents `--get-all`, but that flag was removed from `main.py`; only `--since-date` exists.
+`--since-date` is capped at `MAX_LOOKBACK_DAYS` (14) days back with a warning, and a future date raises `ValueError`.
 
 Dependencies are managed with Pipenv (Python 3.14). The Dockerfile runs `pipenv install --skip-lock`, so `Pipfile.lock` is not used in the image build.
 
@@ -24,7 +24,7 @@ Dependencies are managed with Pipenv (Python 3.14). The Dockerfile runs `pipenv 
 - Two data types, each defined in `config.py`'s `DATA_CONFIG` with its own `REMOTE_DIR`, `CLOUD_STORAGE_BASE_PATH` and `FILE_PREFIX`: "Progress Monitoring" (default) and "Benchmark Monitoring" (selected with `--benchmark-monitoring`). Progress Monitoring runs nightly. Benchmark Monitoring is ad hoc: it runs nightly only during a few windows of the school year.
 - Secrets and environment-specific settings come from environment variables (see the `.env` section in README.md): SFTP creds (`HOST`, `PORT`, `USER`, `PASS`, `HOST_KEY`), GCS (`BUCKET`, `GOOGLE_APPLICATION_CREDENTIALS`), and Mailgun vars consumed by `job_notifications`.
 - `HOST_KEY` is a base64-encoded RSA public key, pinned explicitly into paramiko's host keys as `[HOST]:PORT` before connecting.
-- For each file in `REMOTE_DIR` whose `st_mtime` is newer than the query time, the school year (`YYYY-YYYY`, via `REGEX_PATTERN`) is extracted from the remote filename. If no year is found, `_extract_year` raises `ValueError`. The file is downloaded to `/code/data/` (the connector only ever runs in Docker, so this hardcoded container path is intended), read with pandas as all-string columns, and uploaded to `{CLOUD_STORAGE_BASE_PATH}/{year}/{FILE_PREFIX}_{year}.csv`. Each run overwrites the blob for that year.
+- Only regular files in `REMOTE_DIR` are considered; if the data type's `REQUIRED_FILENAME_PREFIX` is set (Benchmark Monitoring: `dibels`), names must start with it. Of the files whose `st_mtime` is newer than the query time, only the most recent is loaded. Its school year (`YYYY-YYYY`, via `REGEX_PATTERN`) is extracted from the remote filename. If no year is found, `_extract_year` raises `ValueError`. The file is downloaded to `/code/data/` (the connector only ever runs in Docker, so this hardcoded container path is intended), read with pandas as all-string columns, and uploaded to `{CLOUD_STORAGE_BASE_PATH}/{year}/{FILE_PREFIX}_{year}.csv`. Each run overwrites the blob for that year.
 - `gbq_connector.CloudStorageClient` and `job_notifications.create_notifications` are internal KIPP NorCal packages from PyPI. Success and failure both send a Mailgun email; failures include the stack trace. Logs go to `app.log` and stdout, and `app.log` is attached to the notification.
 ## Deployment
 
