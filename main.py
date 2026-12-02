@@ -33,7 +33,8 @@ parser = argparse.ArgumentParser()
 
 parser.add_argument(
     "--since-date",
-    help="Date to search - Date since file was last modified (format YYYY-MM-DD)",
+    help="Date to search - Date since file was last modified (format YYYY-MM-DD). "
+    "Capped at 14 days back; future dates are rejected.",
     dest="since_date",
     default=None,
 )
@@ -60,6 +61,7 @@ FILE_PREFIX = DATA_CONFIG[DATA_TYPE]["FILE_PREFIX"]
 REQUIRED_FILENAME_PREFIX = DATA_CONFIG[DATA_TYPE]["REQUIRED_FILENAME_PREFIX"]
 BUCKET = os.getenv("BUCKET")
 REGEX_PATTERN = r'(\d{4}-\d{4})'
+MAX_LOOKBACK_DAYS = 14
 
 # Globals
 logger = logging.getLogger(__name__)
@@ -68,10 +70,26 @@ notifications = create_notifications("DIBLES Connector", "mailgun", logs="app.lo
 
 def _get_file_query_time() -> datetime.datetime:
     """Generates a timestamp for searching files on SFTP server. Any files modified after this timestamp will be
-    uploaded to Google Cloud Storage"""
+    uploaded to Google Cloud Storage. --since-date is capped at MAX_LOOKBACK_DAYS days back and may not be in
+    the future."""
+    now = datetime.datetime.now(tz=datetime.UTC)
     if args.since_date is None:
-        return datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(hours=24)
-    return datetime.datetime.strptime(args.since_date, "%Y-%m-%d")
+        return now - datetime.timedelta(hours=24)
+
+    since = datetime.datetime.strptime(args.since_date, "%Y-%m-%d").replace(tzinfo=datetime.UTC)
+    if since.date() > now.date():
+        raise ValueError(f"--since-date {args.since_date} is in the future (today is {now.date()} UTC).")
+
+    earliest = datetime.datetime.combine(
+        now.date() - datetime.timedelta(days=MAX_LOOKBACK_DAYS), datetime.time.min, tzinfo=datetime.UTC
+    )
+    if since < earliest:
+        logger.warning(
+            f"--since-date {args.since_date} is more than {MAX_LOOKBACK_DAYS} days back; "
+            f"using {earliest.date()} instead"
+        )
+        return earliest
+    return since
 
 
 def _extract_year(file_name: str) -> str:
